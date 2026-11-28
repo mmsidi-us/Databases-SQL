@@ -1,84 +1,98 @@
-# objective: Build a complete CRUD script for managing a student roster.
-# Create a file called student_roster.py
-# 1)Create a SQLite database called school.db with a students table containing:
-# id (primary key, autoincrement)
-# name (text, not null)
-# grade (integer, not null)
-# gpa (real)
 import sqlite3
-connection = sqlite3.connect("school.db")
-cursor = connection.cursor()
 
-cursor.execute("""
-    CREATE TABLE IF NOT EXISTS students(
-               id INTEGER PRIMARY KEY AUTOINCREMENT,
-               name TEXT NOT NULL,
-               grade INTEGER NOT NULL,
-               gpa REAL)""")
-connection.commit()
-# 2) Write functions for each CRUD operation:
-# add_student(name, grade, gpa) - inserts a new student
+DB_NAME = "school.db"
+
+
+def initialize_database():
+    """Create the students table if it does not already exist."""
+    create_table_sql = """
+    CREATE TABLE IF NOT EXISTS students (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        grade INTEGER NOT NULL,
+        gpa REAL
+    );
+    """
+    with sqlite3.connect(DB_NAME) as conn:
+        conn.execute(create_table_sql)
+
+
 def add_student(name, grade, gpa):
-    cursor.execute("""
-      INSERT INTO students (name, grade, gpa)
-      VALUES(?, ?, ?)""", (name, grade, gpa))
-    connection.commit()
+    """Insert a new student record and return the newly created student ID."""
+    insert_sql = "INSERT INTO students (name, grade, gpa) VALUES (?, ?, ?);"
+    with sqlite3.connect(DB_NAME) as conn:
+        cursor = conn.execute(insert_sql, (name, grade, gpa))
+        return cursor.lastrowid
 
-# get_all_students() - returns all students
-def get_all_students(): 
-    cursor.execute("""
-      SELECT * FROM students""")
-    for row in cursor.fetchall():
-     print(f"ID: {row[0]} | NAME: {row[1]} | GRADE: {row[2]} | GPA: {row [3]}")
 
-# get_student_by_id(student_id) - returns a single student
+def get_all_students():
+    """Return all student records from the students table."""
+    select_sql = "SELECT id, name, grade, gpa FROM students ORDER BY id;"
+    with sqlite3.connect(DB_NAME) as conn:
+        cursor = conn.execute(select_sql)
+        return cursor.fetchall()
+
+
 def get_student_by_id(student_id):
-   cursor.execute("SELECT * FROM students WHERE id = ?,(student_id,)")
-   row = cursor.fetchone()
-   if row:
-        print(f"\n id:  {student_id} -> name: {row[1]}, gpa: {row[3]}")
-        return row
-   else:
-        print(f"\n there is no such {student_id}")
-        return None
-# update_student_gpa(student_id, new_gpa) - updates a student's GPA
+    """Return a single student tuple matching student_id, or None if not found."""
+    select_sql = "SELECT id, name, grade, gpa FROM students WHERE id = ?;"
+    with sqlite3.connect(DB_NAME) as conn:
+        cursor = conn.execute(select_sql, (student_id,))
+        return cursor.fetchone()
+
+
 def update_student_gpa(student_id, new_gpa):
-   cursor.execute("UPDATE students SET gpa = ? WHERE id = ?", (new_gpa, student_id))
-   connection.commit()
-   print(f"✓ update the GPA for[{student_id}] to: {new_gpa}")
-# delete_student(student_id) - removes a student
+    """Update a student's GPA by ID and return True if a row was updated."""
+    update_sql = "UPDATE students SET gpa = ? WHERE id = ?;"
+    with sqlite3.connect(DB_NAME) as conn:
+        cursor = conn.execute(update_sql, (new_gpa, student_id))
+        return cursor.rowcount > 0
+
+
 def delete_student(student_id):
-   cursor.execute("DELETE FROM students WHERE id = ?",(student_id,))
-   connection.commit() 
-   print(f"✗ remove the student [{student_id}]")
-
-# 3) In your main block, demonstrate each function:
-# Add at least 4 students
-# Print all students
-# Update one student's GPA
-# Delete one student
-# Print all students again to confirm changes
-cursor.execute("DELETE FROM students") 
-connection.commit()
-
-print("=== start managing the student ===")
-add_student("John", 90, 18.15)
-add_student("Jack", 70, 14.22)
-add_student("Rachail", 50, 10.75)
-add_student("Ashley", 88, 16.95)
-
-get_all_students()
+    """Delete a student record by ID and return True if a row was deleted."""
+    delete_sql = "DELETE FROM students WHERE id = ?;"
+    with sqlite3.connect(DB_NAME) as conn:
+        cursor = conn.execute(delete_sql, (student_id,))
+        return cursor.rowcount > 0
 
 
-print("\n[upgate the data]")
-update_student_gpa(2, 19)
+def print_students(students, heading="Current Roster"):
+    """Print student records cleanly using data returned by get_all_students()."""
+    print(f"\n=== {heading} ===")
+    if not students:
+        print("No students found.")
+        return
 
-print("\n[delete one data]")
-delete_student(4)
+    for student_id, name, grade, gpa in students:
+        gpa_text = f"{gpa:.2f}" if gpa is not None else "None"
+        print(f"ID: {student_id} | NAME: {name} | GRADE: {grade} | GPA: {gpa_text}")
 
-print("\n=== confirm final changes===")
-get_all_students()
 
-connection.close()
+if __name__ == "__main__":
+    # Reset table before running the demo so repeated executions stay clean
+    with sqlite3.connect(DB_NAME) as conn:
+        conn.execute("DROP TABLE IF EXISTS students;")
+    initialize_database()
+
+    # CREATE: Add 4 students with realistic grade levels (9-12) and GPAs (0.0-4.0)
+    student_1_id = add_student("Maya Lin", 10, 3.75)
+    student_2_id = add_student("Liam Carter", 11, 3.10)
+    student_3_id = add_student("Sofia Patel", 12, 3.92)
+    student_4_id = add_student("Noah Brooks", 9, 2.85)
+
+    # READ: Display all students and fetch one record by ID
+    print_students(get_all_students(), "Initial Student Roster")
+    print(f"\nLookup by ID ({student_2_id}): {get_student_by_id(student_2_id)}")
+
+    # UPDATE: Update GPA and verify via get_student_by_id()
+    gpa_updated = update_student_gpa(student_2_id, 3.45)
+    print(f"\nUpdated GPA for ID {student_2_id}: {gpa_updated}")
+    print(f"Verified after update: {get_student_by_id(student_2_id)}")
+
+    # DELETE: Remove one student and confirm the updated roster
+    row_deleted = delete_student(student_4_id)
+    print(f"\nDeleted student ID {student_4_id}: {row_deleted}")
+    print_students(get_all_students(), "Final Student Roster")
 
 
